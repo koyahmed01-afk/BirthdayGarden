@@ -96,7 +96,7 @@ function roomUI(){modal('<h2>♡ غرفة اللعب</h2><p>اعملي غرفة 
 function enterGame(){if(mode==='solo'){disconnectNet();start()}else{roomUI()}}
 function statusNet(msg){let el=$('netStatus');if(el)el.textContent=msg}
 function leaveRoom(){disconnectNet();$('modal').classList.remove('show');paused=false}
-function makePeer(id,host){if(typeof Peer==='undefined'){statusNet('تعذر تحميل الاتصال. تأكدي من الإنترنت.');return}disconnectNet();try{peer=new Peer(id,{debug:0});let p=peer;roomTimer=setTimeout(()=>{if(peer===p&&!net){statusNet('تعذر الاتصال. جربي تاني.');disconnectNet()}},25000);
+function makePeer(id,host){if(typeof Peer==='undefined'){statusNet('تعذر تحميل الاتصال. تأكدي من الإنترنت.');return}disconnectNet();try{peer=host?new Peer(id,{debug:0}):new Peer({debug:0});let p=peer;roomTimer=setTimeout(()=>{if(peer===p&&!playing){statusNet('تعذر الاتصال. جربي تاني.');disconnectNet()}},25000);
 p.on('open',()=>{if(host){clearTimeout(roomTimer);statusNet('كود الغرفة: '+id.replace('garden-','').toUpperCase()+' — ابعتيه لعبدو وانتظري دخوله.')}else{let c=p.connect('garden-'+id.replace('garden-',''),{reliable:true});bindNet(c,false)}});
 p.on('connection',c=>{if(!host||net){c.close();return}bindNet(c,true)});
 p.on('error',e=>{statusNet(e.type==='peer-unavailable'?'الغرفة غير متاحة. خلي صاحب الغرفة يفتح غرفة جديدة ويبعت الكود وهو مستني في نفس الصفحة.':'حصلت مشكلة في الاتصال: '+e.type);if(!playing)disconnectNet()});
