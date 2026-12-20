@@ -88,38 +88,30 @@ addEventListener('keydown',e=>{if(!playing)return;if(e.key==='Escape'){if(paused
 function musicToggle(){music=!music;$('music').textContent='♫ الموسيقى: '+(music?'تشغيل':'إيقاف');$('sound').textContent=music?'♫':'♩';if(!music){clearTimeout(musicTimer);audio?.suspend();return}try{audio=audio||new (window.AudioContext||window.webkitAudioContext)();audio.resume();melody()}catch(e){music=false}}
 function melody(){if(!music)return;let n=[523.25,659.25,783.99,659.25,587.33,698.46,783.99,880,783.99,659.25,587.33,523.25];let now=audio.currentTime;n.forEach((f,i)=>{let o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,now+i*.35);g.gain.exponentialRampToValueAtTime(.035,now+i*.35+.04);g.gain.exponentialRampToValueAtTime(.0001,now+i*.35+.32);o.connect(g);g.connect(audio.destination);o.start(now+i*.35);o.stop(now+i*.35+.34)});musicTimer=setTimeout(melody,n.length*350)}
 
-// Online rooms: PeerJS signaling, direct WebRTC data channel.
-let peer=null,net=null,remoteUpdate=false,onlineHero=0,roomTimer=null;
+// Automatic private rendezvous for the two birthday characters.
+let peer=null,net=null,remoteUpdate=false,onlineHero=0,roomTimer=null, retryTimer=null, active=false;
+const roomId='birthdaygarden-abdo-karma-7f31c9e8';
 function sendNet(data){if(net&&net.open)net.send(data)}
-function disconnectNet(){clearTimeout(roomTimer);let p=peer;peer=null;net=null;if(p)p.destroy();if(rtc){let q=rtc;rtc=null;q.close()}}
-function roomUI(){modal('<h2>♡ غرفة اللعب</h2><p>اعملي غرفة وابعتي الكود لعبدو، أو ادخلي بكوده.</p><div class="row"><button class="primary" onclick="createRoom()">إنشاء غرفة</button></div><input id="roomCode" class="field" placeholder="كود الغرفة" maxlength="8" style="direction:ltr;text-transform:uppercase"><div class="row"><button onclick="joinRoom()">دخول الغرفة</button><button onclick="leaveRoom()">رجوع</button></div><p id="netStatus" class="small"></p><button onclick="manualUI()">طريقة اتصال بديلة</button>')}
-function enterGame(){if(mode==='solo'){disconnectNet();start()}else{roomUI()}}
+function disconnectNet(){active=false;clearTimeout(roomTimer);clearTimeout(retryTimer);let c=net;net=null;if(c)c.close();let p=peer;peer=null;if(p)p.destroy()}
 function statusNet(msg){let el=$('netStatus');if(el)el.textContent=msg}
 function leaveRoom(){disconnectNet();$('modal').classList.remove('show');paused=false}
-function makePeer(id,host){if(typeof Peer==='undefined'){statusNet('تعذر تحميل الاتصال. تأكدي من الإنترنت.');return}disconnectNet();try{peer=host?new Peer(id,{debug:0}):new Peer({debug:0});let p=peer;roomTimer=setTimeout(()=>{if(peer===p&&!playing){statusNet('تعذر الاتصال. جربي تاني.');disconnectNet()}},25000);
-p.on('open',()=>{if(host){clearTimeout(roomTimer);statusNet('كود الغرفة: '+id.replace('garden-','').toUpperCase()+' — ابعتيه لعبدو وانتظري دخوله.')}else{let c=p.connect('garden-'+id.replace('garden-',''),{reliable:true});bindNet(c,false)}});
-p.on('connection',c=>{if(!host||net){c.close();return}bindNet(c,true)});
-p.on('error',e=>{statusNet(e.type==='peer-unavailable'?'الغرفة غير متاحة. خلي صاحب الغرفة يفتح غرفة جديدة ويبعت الكود وهو مستني في نفس الصفحة.':'حصلت مشكلة في الاتصال: '+e.type);if(!playing)disconnectNet()});
-p.on('disconnected',()=>{if(peer===p&&!p.destroyed)p.reconnect()});
-}catch(e){statusNet('تعذر إنشاء الاتصال. جربي تاني.')}}
-function createRoom(){let a=new Uint32Array(1);crypto.getRandomValues(a);let code=a[0].toString(36).slice(0,7).padStart(7,'0');statusNet('بنجهز الغرفة...');makePeer('garden-'+code,true)}
-function joinRoom(){let code=$('roomCode').value.trim().toLowerCase();if(!/^[a-z0-9]{7}$/.test(code)){statusNet('اكتبي كود الغرفة المكوّن من 7 حروف وأرقام.');return}statusNet('جاري الاتصال...');makePeer(code,false)}
-function bindNet(c,host){net=c;c.on('open',()=>{clearTimeout(roomTimer);onlineHero=host?0:1;if(host)sendNet({type:'start'});else statusNet('اتصلنا!')});
-c.on('data',d=>{if(!d||typeof d!=='object')return;if(d.type==='start'&&!host){beginOnline(1);return}if(d.type==='ready'&&host){beginOnline(0);return}if(!playing)return;if(d.type==='pos'&&Number.isFinite(d.x)&&Number.isFinite(d.y)){players[1].x=Math.max(25,Math.min(4450,d.x));players[1].y=Math.max(0,Math.min(200,d.y));players[1].dir=d.dir===-1?-1:1}if(d.type==='stage'&&Number.isInteger(d.stage)&&d.stage>stage&&d.stage<=sites.length){stage=d.stage;notes=Array.isArray(d.notes)?d.notes.map(String):notes;objective();if(stage===sites.length){modal('<h1>لقيتوا الكنز! 🎁</h1><h2>عيد ميلاد سعيد يا عبدو</h2><button onclick="home()">القائمة</button>')}else modal('<h2>اتفتح القفل ✨</h2><button class="primary" onclick="resumeGame()">كمّلوا المغامرة</button>')}});
-c.on('close',()=>{if(playing){modal('<h2>الاتصال اتقطع</h2><p>ارجعوا للقائمة واعملوا غرفة جديدة.</p><button onclick="home()">القائمة الرئيسية</button>')}else statusNet('الاتصال اتقفل. جربي تاني.')});
-c.on('error',()=>statusNet('تعذر الاتصال بالغرفة.'))}
-
-let rtc=null;
-function manualUI(){disconnectNet();modal('<h2>اتصال بديل</h2><p>واحد يعمل عرض والتاني يرد عليه. انسخوا النصوص وابعتوها في الشات.</p><div class="row"><button onclick="manualOffer()">أنا صاحب الغرفة</button><button onclick="manualAnswerUI()">أنا هدخل</button><button onclick="leaveRoom()">رجوع</button></div>')}
-function manualAnswerUI(){modal('<h2>دخول بالاتصال البديل</h2><textarea id="signal" class="field" rows="5" placeholder="الصقي عرض الاتصال هنا" dir="ltr"></textarea><button onclick="manualAnswer()">إنشاء الرد</button><p id="netStatus"></p>')}
-function rtcSetup(host){disconnectNet();if(rtc){rtc.close();rtc=null}let pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}]});rtc=pc;pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed')statusNet('الاتصال فشل. جربوا شبكة مختلفة.');};pc.ondatachannel=e=>bindRTC(e.channel,host);return pc}
-function bindRTC(dc,host){let handlers={};let c={get open(){return dc.readyState==='open'},on:(n,f)=>{(handlers[n]??=[]).push(f)},send:d=>dc.send(JSON.stringify(d)),close:()=>dc.close()};dc.onopen=()=>{(handlers.open||[]).forEach(f=>f())};dc.onmessage=e=>{try{let d=JSON.parse(e.data);(handlers.data||[]).forEach(f=>f(d))}catch{}};dc.onclose=()=>{(handlers.close||[]).forEach(f=>f())};dc.onerror=()=>{(handlers.error||[]).forEach(f=>f())};bindNet(c,host)}
-function iceDone(pc){return new Promise((resolve,reject)=>{if(pc.iceGatheringState==='complete')return resolve();let timer=setTimeout(()=>{pc.removeEventListener('icegatheringstatechange',check);resolve()},12000);function check(){if(pc.iceGatheringState==='complete'){clearTimeout(timer);pc.removeEventListener('icegatheringstatechange',check);resolve()}}pc.addEventListener('icegatheringstatechange',check)})}
-function signalBox(title,desc,code,host){modal('<h2>'+title+'</h2><p>'+desc+'</p><textarea id="signalOut" class="field" rows="5" readonly dir="ltr"></textarea><button onclick="copySignal()">نسخ النص</button>'+(host?'<p>بعد ما يبعث الرد الصقيه هنا:</p><textarea id="signal" class="field" rows="4" dir="ltr"></textarea><button onclick="finishManual()">تأكيد الرد</button>':'<p>ابعتي الرد لصاحب الغرفة وخلي الصفحة مفتوحة.</p>')+'<p id="netStatus"></p>');$('signalOut').value=code}
-async function copySignal(){let el=$('signalOut');el.select();try{await navigator.clipboard.writeText(el.value);statusNet('اتنسخ')}catch{statusNet('انسخي النص المحدد يدويًا')}}
-async function manualOffer(){try{let pc=rtcSetup(true);statusNet('بنجهز الاتصال...');bindRTC(pc.createDataChannel('garden'),true);await pc.setLocalDescription(await pc.createOffer());await iceDone(pc);signalBox('عرض الاتصال','ابعتي النص كله لعبدو.',JSON.stringify(pc.localDescription),true)}catch(e){statusNet('تعذر إنشاء الاتصال: '+e.message)}}
-async function manualAnswer(){try{let data=JSON.parse($('signal').value);let pc=rtcSetup(false);await pc.setRemoteDescription(data);await pc.setLocalDescription(await pc.createAnswer());await iceDone(pc);signalBox('رد الاتصال','انسخي الرد كله وابعتيه.',JSON.stringify(pc.localDescription),false)}catch(e){statusNet('النص غير صحيح أو الاتصال غير متاح. جربي تاني.')}} 
-async function finishManual(){try{await rtc.setRemoteDescription(JSON.parse($('signal').value));statusNet('جاري الاتصال...')}catch(e){statusNet('الرد غير صحيح. تأكدي إنك نسختيه كله.')}}
+function enterGame(){if(mode==='solo'){disconnectNet();start();return}autoRoom()}
+function autoRoom(){disconnectNet();active=true;let host=hero===0;
+modal('<h2>♡ اللعب سوا</h2><p>'+(host?'بنجهز غرفتك وبنستنى عبدو...':'بندور على غرفة كرمه...')+'</p><p class="small">خلي الصفحة مفتوحة والنت شغال.</p><p id="netStatus"></p><button onclick="autoRoom()">إعادة المحاولة</button><button onclick="leaveRoom()">رجوع</button>');
+if(typeof Peer==='undefined'){statusNet('خدمة الاتصال لم تتحمل. حدّثوا الصفحة وجربوا تاني.');return}
+try{let p=host?new Peer(roomId,{debug:0}):new Peer({debug:0});peer=p;
+roomTimer=setTimeout(()=>{if(peer===p&&!net?.open){statusNet('الاتصال بطيء. جربوا إعادة المحاولة.');disconnectNet()}},45000);
+p.on('open',()=>{if(peer!==p)return;if(host){clearTimeout(roomTimer);statusNet('الغرفة جاهزة! عبدو يفتح نفس الرابط ويختار شخصية عبدو ويبدأ.')}else connectGuest(p)});
+p.on('connection',c=>{if(peer!==p||!host||net){c.close();return}bindNet(c,true)});
+p.on('error',e=>{if(peer!==p)return;if(!host&&e.type==='peer-unavailable'){statusNet('مستنيين كرمه تفتح اللعبة...');retryTimer=setTimeout(()=>{if(peer===p&&active)connectGuest(p)},3000);return}statusNet('تعذر الاتصال: '+e.type+' — جربوا إعادة المحاولة.');clearTimeout(roomTimer)});
+p.on('disconnected',()=>{if(peer===p&&active&&!p.destroyed){try{p.reconnect()}catch{}}});
+}catch(e){statusNet('تعذر تشغيل الاتصال. جربوا متصفح Chrome.')}
+}
+function connectGuest(p){if(peer!==p||!active||net)return;try{let c=p.connect(roomId,{reliable:true});bindNet(c,false)}catch(e){statusNet('تعذر الاتصال. جربوا تاني.')}}
+function bindNet(c,host){net=c;c.on('open',()=>{if(net!==c)return;clearTimeout(roomTimer);onlineHero=host?0:1;if(host)sendNet({type:'start'});else statusNet('اتصلنا!')});
+c.on('data',d=>{if(net!==c||!d||typeof d!=='object')return;if(d.type==='start'&&!host){beginOnline(1);return}if(d.type==='ready'&&host){beginOnline(0);return}if(!playing)return;if(d.type==='pos'&&Number.isFinite(d.x)&&Number.isFinite(d.y)){players[1].x=Math.max(25,Math.min(4450,d.x));players[1].y=Math.max(0,Math.min(200,d.y));players[1].dir=d.dir===-1?-1:1}if(d.type==='stage'&&Number.isInteger(d.stage)&&d.stage>stage&&d.stage<=sites.length){stage=d.stage;notes=Array.isArray(d.notes)?d.notes.map(String):notes;objective();if(stage===sites.length){modal('<h1>لقيتوا الكنز! 🎁</h1><h2>عيد ميلاد سعيد يا عبدو</h2><button onclick="home()">القائمة</button>')}else modal('<h2>اتفتح القفل ✨</h2><button class="primary" onclick="resumeGame()">كمّلوا المغامرة</button>')}});
+c.on('close',()=>{if(net!==c)return;net=null;if(playing){modal('<h2>الاتصال اتقطع</h2><p>ارجعوا للقائمة وحاولوا تاني.</p><button onclick="home()">القائمة</button>')}else statusNet('الاتصال اتقفل. جربوا تاني.')});
+c.on('error',()=>{if(net===c){net=null;statusNet('تعذر الاتصال. جربوا إعادة المحاولة.')}})}
 function beginOnline(h){onlineHero=h;$('modal').classList.remove('show');paused=false;start();if(h===1)sendNet({type:'ready'});}
 // Keep local player first for camera and controls; remote character second.
 const oldStart=start;
